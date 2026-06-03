@@ -1,0 +1,89 @@
+// Prisma schema for CBPMS
+// https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String?
+  name      String?
+  email     String   @unique
+  password  String   @default("") // bcrypt hash for admin; empty for student/staff (auth via email+regNo/staffId)
+  role      String   @default("student") // "student" | "staff" | "admin"
+  regNo     String?  // RA-format registration number (students)
+  staffId   String?  // ST-format staff ID (teaching staff)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Team {
+  id          String       @id @default(cuid())
+  name        String
+  description String?
+  createdById String       // session user ID (no FK – JWT users may not exist in DB)
+  members     TeamMember[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model TeamMember {
+  id       String   @id @default(cuid())
+  teamId   String
+  userId   String   // session user ID (no FK — JWT users may not be in DB)
+  userName String?  // denormalised display name
+  role     String   @default("member") // "leader" | "member" | "guide"
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  joinedAt DateTime @default(now())
+
+  @@unique([teamId, userId])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  status      String   @default("active") // "active" | "in-progress" | "done" | "paused"
+  visibility  String   @default("private") // "public" | "private"
+  progress    Int      @default(0)
+  createdById String   // session user ID (no FK)
+  teacherId   String?  // assigned teaching staff ID (no FK)
+  tasks       Task[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  status      String    @default("todo") // "todo" | "inprogress" | "done"
+  priority    String    @default("medium") // "high" | "medium" | "low"
+  tags        String    @default("") // comma-separated tags
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  assignedTo  String?   // display name of assigned user (free-text, no FK)
+  createdById String    // session user ID (no FK)
+  dueDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Message {
+  id          String   @id @default(cuid())
+  channelId   String
+  channelType String   // "direct" | "team" | "community"
+  fromId      String
+  fromEmail   String
+  body        String   // JSON-serialised EncryptedPayload (AES-256-GCM)
+  memberIds   String   @default("[]") // JSON-serialised string[] — "*" means all
+  createdAt   DateTime @default(now())
+
+  @@index([channelId])
+}
